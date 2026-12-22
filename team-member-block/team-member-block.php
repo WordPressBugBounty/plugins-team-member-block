@@ -4,7 +4,7 @@
  * Plugin Name:     Team Member Block
  * Plugin URI:         https://essential-blocks.com
  * Description:     Present your team members beautifully & gain instant credibility
- * Version:         1.4.3
+ * Version:         1.4.4
  * Author:          WPDeveloper
  * Author URI:         https://wpdeveloper.net
  * License:         GPL-3.0-or-later
@@ -12,7 +12,7 @@
  * Text Domain:     team-member-block
  * Requires PHP:    7.4
  * Requires at least: 6.0
- * Tested up to:    7.0
+ * Tested up to:    7.2
  *
  * @package         team-member-block
  */
@@ -29,9 +29,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @see https://developer.wordpress.org/block-editor/tutorials/block-tutorial/applying-styles-with-stylesheets/
  */
 
-define( 'TEAM_MEMBER_BLOCK_VERSION', "1.4.3" );
+define( 'TEAM_MEMBER_BLOCK_VERSION', "1.4.4" );
 define( 'TEAM_MEMBER_BLOCK_ADMIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'TEAM_MEMBER_BLOCK_ADMIN_PATH', dirname( __FILE__ ) );
+define( 'TEAM_MEMBER_BLOCK_FONTAWESOME_HANDLE', 'team-member-block-fontawesome' );
 
 require_once __DIR__ . '/includes/font-loader.php';
 require_once __DIR__ . '/includes/helpers.php';
@@ -126,6 +127,7 @@ function create_block_team_member_block_init() {
         isset( $script_asset['version'] ) ? $script_asset['version'] : TEAM_MEMBER_BLOCK_VERSION,
         true
     );
+    wp_set_script_translations( 'create-block-team-member-block-editor', 'team-member-block' );
 
     $load_animation_js = TEAM_MEMBER_BLOCK_ADMIN_URL . 'assets/js/eb-animation-load.js';
     wp_register_script(
@@ -144,8 +146,19 @@ function create_block_team_member_block_init() {
         TEAM_MEMBER_BLOCK_VERSION
     );
 
+    /**
+     * Font Awesome 6.5.1, under this plugin's own handle.
+     *
+     * `fontawesome-frontend-css` is registered by several Essential Blocks
+     * plugins, each from its own copy (some ship Font Awesome 5), and
+     * wp_register_style() keeps only the first. Registering under a shared name
+     * meant this block's FA6-only icons (fa-x-twitter and others) depended on
+     * load order, and the earlier workaround re-pointed the shared handle for
+     * every other plugin too. An own handle loads this plugin's copy and leaves
+     * the shared one alone.
+     */
     wp_register_style(
-        'fontawesome-frontend-css',
+        TEAM_MEMBER_BLOCK_FONTAWESOME_HANDLE,
         TEAM_MEMBER_BLOCK_ADMIN_URL . 'assets/css/fontawesome/css/all.min.css',
         [],
         TEAM_MEMBER_BLOCK_VERSION,
@@ -177,7 +190,7 @@ function create_block_team_member_block_init() {
         array_merge(
             [
                 'essential-blocks-hover-css',
-                'fontawesome-frontend-css',
+                TEAM_MEMBER_BLOCK_FONTAWESOME_HANDLE,
                 'essential-blocks-animation',
             ],
             is_admin() ? [ 'dashicons' ] : []
@@ -232,78 +245,6 @@ function team_member_block_icon_selected_style() {
     );
 }
 add_action( 'enqueue_block_editor_assets', 'team_member_block_icon_selected_style' );
-
-/**
- * Absolute URL of the Font Awesome stylesheet this plugin ships (6.5.1).
- *
- * @return string
- */
-function team_member_block_fontawesome_src() {
-    return TEAM_MEMBER_BLOCK_ADMIN_URL . 'assets/css/fontawesome/css/all.min.css';
-}
-
-/**
- * Makes sure the shared `fontawesome-frontend-css` handle resolves to Font
- * Awesome 6.5.1 rather than an older copy from another Essential Blocks plugin.
- *
- * Several EB plugins register this same handle from their own bundle, and
- * wp_register_style() is a silent no-op once a handle exists, so the first
- * plugin to run wins purely on alphabetical load order. When that winner ships
- * Font Awesome 5 (advanced-heading ships 5.15.2), every icon added in Font
- * Awesome 6 loses its glyph — `fa-x-twitter` among 749 others — while this
- * plugin still believes its dependency is satisfied.
- *
- * Re-pointing the existing handle keeps a single Font Awesome stylesheet and a
- * single webfont download, and leaves the other plugin's dependency graph and
- * queue position untouched. 6.5.1 is a superset of 5.15.2 for every icon class
- * those plugins emit, and it also declares the Font Awesome 5 family names, so
- * older markup keeps rendering.
- */
-function team_member_block_ensure_fontawesome6() {
-    $handle = 'fontawesome-frontend-css';
-    $ours   = team_member_block_fontawesome_src();
-    $styles = wp_styles();
-
-    if ( ! isset( $styles->registered[ $handle ] ) ) {
-        return;
-    }
-
-    $registered = $styles->registered[ $handle ];
-
-    if ( $registered->src === $ours ) {
-        return;
-    }
-
-    // Preserve everything the current owner set up, so re-registering is not
-    // observable to it beyond the file that ends up being served.
-    $deps     = $registered->deps;
-    $args     = null !== $registered->args ? $registered->args : 'all';
-    $extra    = $registered->extra;
-    $enqueued = wp_style_is( $handle, 'enqueued' );
-
-    wp_deregister_style( $handle );
-    wp_register_style( $handle, $ours, $deps, TEAM_MEMBER_BLOCK_VERSION, $args );
-
-    foreach ( $extra as $key => $value ) {
-        wp_style_add_data( $handle, $key, $value );
-    }
-
-    if ( $enqueued ) {
-        wp_enqueue_style( $handle );
-    }
-}
-
-/**
- * Run after every plugin has had its chance to register the handle.
- *
- * `init` priority 100 covers the plugins that register at 99 like this one.
- * The enqueue hooks re-assert it for anything registering later, and the
- * function is idempotent, so repeating it costs a single string comparison.
- */
-add_action( 'init', 'team_member_block_ensure_fontawesome6', 100 );
-add_action( 'wp_enqueue_scripts', 'team_member_block_ensure_fontawesome6', 0 );
-add_action( 'admin_enqueue_scripts', 'team_member_block_ensure_fontawesome6', 0 );
-add_action( 'enqueue_block_assets', 'team_member_block_ensure_fontawesome6', 0 );
 
 /**
  * Let Essential Blocks' animation assets win on the front end when it is active.

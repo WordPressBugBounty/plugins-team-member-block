@@ -1,10 +1,10 @@
 === Team Member Block ===
-Contributors: wpdevteam, re_enter_rupok, Asif2BD, rahat89
+Contributors: wpdevteam, re_enter_rupok, Asif2BD, rahat89, RahatSheikhLeon
 Tags: gutenberg, block, blocks, editor, team, member, team member, profile, gutenberg blocks
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.3
+Stable tag: 1.4.4
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -97,6 +97,15 @@ Yes, it will work with any standard WordPress theme.
 
 
 == Changelog ==
+
+= 1.4.4 - 22/12/2026 =
+* Fixed: Default photo not loading
+* Fixed: Icon conflict with other plugins using Font Awesome
+* Fixed: Editor settings conflict with other Essential Blocks plugins
+* Improved: Editor performance & translations
+* Improved: Switch controls visibility in block settings
+* Improved: Compatibility with WordPress 7.2
+* Few minor bug fixes & improvements
 
 = 1.4.3 - 15/11/2026 =
 * Fixed: Unsaved changes issue in editor

@@ -71,23 +71,48 @@ class Team_Member_Helper {
                 true
             );
 
-            wp_localize_script( 'team-member-block-controls-util', 'EssentialBlocksLocalize', [
-                'eb_wp_version'  => (float) get_bloginfo( 'version' ),
-                'rest_rootURL'   => get_rest_url(),
-                'eb_plugins_url' => TEAM_MEMBER_BLOCK_ADMIN_URL,
-				'fontAwesome' => "true"
-            ] );
-
-            wp_localize_script( 'team-member-block-controls-util', 'TeamMemberLocalize', [
-                'eb_plugins_url' => TEAM_MEMBER_BLOCK_ADMIN_URL
+            /**
+             * `TeamMemberBlockLocalize`, not `EssentialBlocksLocalize`.
+             *
+             * wp_localize_script() prints a plain global `var`. Every Essential
+             * Blocks plugin printed the same name, so whichever printed last
+             * replaced everyone else's data, and the bundles read it at render
+             * time, after every `-js-extra` block has run. The block's photo
+             * migration then read another plugin's object and saved
+             * `undefinedassets/images/user.jpg`, and a printer without
+             * `responsiveBreakpoints` broke every plugin's tablet/mobile preview.
+             *
+             * The build maps the free `EssentialBlocksLocalize` /
+             * `eb_conditional_localize` references in dist/modules.js and
+             * dist/index.js onto these names (config/localize.js). This also
+             * replaces the old `TeamMemberLocalize` object, which nothing read.
+             */
+            wp_localize_script( 'team-member-block-controls-util', 'TeamMemberBlockLocalize', [
+                // Kept as a float: helpers compare it numerically (`eb_wp_version >= 5.8`).
+                'eb_wp_version'         => (float) get_bloginfo( 'version' ),
+                'eb_wp_version_string'  => get_bloginfo( 'version' ),
+                'rest_rootURL'          => get_rest_url(),
+                // The block's starting photo is `eb_plugins_url . assets/images/user.jpg`.
+                'eb_plugins_url'        => TEAM_MEMBER_BLOCK_ADMIN_URL,
+                'image_url'             => TEAM_MEMBER_BLOCK_ADMIN_URL . 'assets/images',
+                'ajax_url'              => admin_url( 'admin-ajax.php' ),
+                // StyleComponent builds the editor media queries from this; without it
+                // they read `max-width: undefinedpx` and the tablet/mobile preview is dropped.
+                'responsiveBreakpoints' => self::get_responsive_breakpoints(),
+                'googleFont'            => 'true',
+                'fontAwesome'           => 'true',
+                'is_pro_active'         => 'false',
+                // Destructured / indexed without an optional chain by the controls.
+                'all_blocks'            => (object) [],
+                'all_blocks_default'    => (object) [],
             ] );
 
             if ( $pagenow == 'post-new.php' || $pagenow == 'post.php' ) {
-                wp_localize_script( 'team-member-block-controls-util', 'eb_conditional_localize', [
+                wp_localize_script( 'team-member-block-controls-util', 'TeamMemberBlockConditionalLocalize', [
                     'editor_type' => 'edit-post'
                 ] );
             } else if ( $pagenow == 'site-editor.php' || $pagenow == 'themes.php' ) {
-                wp_localize_script( 'team-member-block-controls-util', 'eb_conditional_localize', [
+                wp_localize_script( 'team-member-block-controls-util', 'TeamMemberBlockConditionalLocalize', [
                     'editor_type' => 'edit-site'
                 ] );
             }
@@ -103,7 +128,9 @@ class Team_Member_Helper {
             wp_enqueue_style(
                 'team-member-block-controls-css',
                 TEAM_MEMBER_BLOCK_ADMIN_URL . 'dist/modules.css',
-                ['essential-blocks-iconpicker-css'],
+                // Font Awesome for the icon picker, which renders in the admin
+                // document rather than the canvas iframe.
+                ['essential-blocks-iconpicker-css', TEAM_MEMBER_BLOCK_FONTAWESOME_HANDLE],
                 $controls_dependencies['version'],
                 'all'
             );
@@ -155,6 +182,42 @@ class Team_Member_Helper {
                 );
             }
         }
+    }
+
+    /**
+     * Responsive breakpoints handed to the editor controls.
+     *
+     * Defaults match the frontend style handler (tablet 1024, mobile 767). If
+     * Essential Blocks saved custom breakpoints, use those instead.
+     *
+     * @return array{tablet:int,mobile:int}
+     */
+    public static function get_responsive_breakpoints() {
+        $breakpoints = [
+            'tablet' => 1024,
+            'mobile' => 767,
+        ];
+
+        $eb_settings = get_option( 'eb_settings', [] );
+        if ( ! is_array( $eb_settings ) || empty( $eb_settings['responsiveBreakpoints'] ) ) {
+            return $breakpoints;
+        }
+
+        $saved = $eb_settings['responsiveBreakpoints'];
+        if ( is_string( $saved ) ) {
+            $saved = json_decode( html_entity_decode( stripslashes( $saved ) ), true );
+        }
+        if ( ! is_array( $saved ) ) {
+            return $breakpoints;
+        }
+
+        foreach ( [ 'tablet', 'mobile' ] as $device ) {
+            if ( isset( $saved[ $device ] ) && is_numeric( $saved[ $device ] ) && (int) $saved[ $device ] > 0 ) {
+                $breakpoints[ $device ] = (int) $saved[ $device ];
+            }
+        }
+
+        return $breakpoints;
     }
 
     public static function get_block_register_path( $blockname, $blockPath ) {
